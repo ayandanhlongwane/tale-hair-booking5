@@ -1,96 +1,65 @@
-# Hair Booking
+# Tale's Hair booking site
 
-A booking website for a hairstylist. Clients pick a style, a date and a time, then WhatsApp opens with their request ready to send to you. You get a private calendar to see every booking.
+A booking website for a hairstylist. Clients pick a style, a date and a time. The booking is saved straight away, appears in your calendar automatically, and WhatsApp opens so they can message you too.
 
-No server, no database, no monthly fees.
+Hosted on **Netlify** (free). The booking server is a single Netlify Function, so there is nothing else to sign up for.
 
 ## How it works
 
-1. A client opens your link, picks a service, date and time, and enters their name and WhatsApp number.
-2. WhatsApp opens on their phone with a message to **your number**: name, phone, service, date, time, price and notes, plus a calendar link. They tap **Send**.
-3. You get the message in WhatsApp. Tap the **calendar link** in it and your calendar page opens and adds the booking as *Pending*.
-4. Open the booking and tap **Confirm and message client**. WhatsApp opens with a confirmation ready to send to them.
+1. A client opens your link, picks a tier (Labour only or Hair inclusive), a style, a date and a time, and enters their name and WhatsApp number.
+2. They tap **Send request**. The booking is **saved on your server immediately** as *Pending*, and that time disappears for everyone else.
+3. WhatsApp opens with a short message to your number. If they tap Send you get the usual message. Even if they don't, the booking is already in your calendar.
+4. Your calendar (`/#admin`) shows the booking by itself, with a notification banner while the app is open. Open it, tap **Confirm and message client**, and WhatsApp opens with a confirmation ready to send.
 
-Your calendar is at `https://YOUR-SITE/#admin`. Bookmark it on your phone, or install the site and long-press the icon for the **Stylist calendar** shortcut.
+If the server is ever unreachable, the site falls back to the old method: the WhatsApp message carries a link that adds the booking when you tap it.
 
-### What you can do in the calendar
+### Your calendar
 - Month view with a dot for each booking, and a day agenda
 - Upcoming list, filtered by Pending or Confirmed
-- Confirm, send a reminder, message, reschedule, cancel and notify, mark as done, delete (with undo)
-- Add walk-ins and phone bookings yourself
-- Overlap warnings when two bookings clash
-- **Block time** for lunch, appointments or anything else, so clients can't book it
-- **Shared availability**: booked and blocked times disappear from the client page (see below)
-- Backup and restore by copy and paste
+- Confirm, remind, message, reschedule, cancel and notify, mark done, delete (with undo)
+- Add walk-ins and phone bookings, and **Block time** for lunch, appointments or days off
+- Overlap warnings, and times already booked are hidden from clients
+- Backup and restore
 
-## Your logo and name
-Your logo is `assets/logo.png` and your name is `business` in `config.js`. The logo shows at the top of the booking site and your calendar, and the app icons use it too. To change it, replace `assets/logo.png` with a new PNG (a transparent background works best, as the site draws it in black or white to suit light and dark mode).
+## Set it up on Netlify
 
-## Background video
-The client pages play a muted, looping video behind the content (`assets/bg.mp4`, with `assets/bg.jpg` as the still image). Your calendar page stays plain so it's easy to read and doesn't use extra data or battery. People who have reduced motion or data saver switched on see the still image instead.
+You need a free GitHub account and your Netlify account.
 
-To change it, replace `assets/bg.mp4` and `assets/bg.jpg`. Keep the video short (under about 10 seconds), muted, portrait, and under 2 MB so the site loads quickly on mobile data. To turn it off, set `bgVideo: ""` in `config.js`.
+1. Put this folder in a GitHub repository (new repository, upload or push the files).
+2. In Netlify choose **Add new site > Import an existing project > GitHub**, pick the repository and deploy. The settings come from `netlify.toml`, so just click **Deploy**.
+   - If you already have a Netlify site made by dragging a folder in, make a **new** site this way instead. Drag and drop doesn't build the booking server. You can move your `tales-hair` name over later in **Site configuration > Change site name**.
+3. In Netlify open **Site configuration > Environment variables** and add:
+   - `ADMIN_KEY`: a long password only you know (for example 4 or 5 random words). This protects your calendar.
+   - `NTFY_TOPIC` (optional): a hard-to-guess name, for example `tales-hair-7k2m9q`. See "Phone notifications" below.
+4. In Netlify go to **Deploys > Trigger deploy > Deploy site** so the new variables take effect.
+5. On your phone open `https://YOUR-SITE.netlify.app/#admin`, go to **Settings > Calendar sync**, enter your `ADMIN_KEY` and tap **Connect**. Bookmark that page (or Add to Home Screen).
 
-## Your price list
-`config.js` already holds your Labour Only and Hair Inclusive price list (22 styles). Clients choose a tier first, then a style. The request message you receive says which tier they picked, for example *Bone straight (small) (Hair inclusive)*.
+Test it: make a booking from another phone and watch it appear in your calendar.
 
-**Check the times.** Your price list doesn't say how long each style takes, so the `mins` values in `config.js` are estimates. Correct them to match your real timings, because they decide how much of your day each booking blocks.
+### Phone notifications (optional, free)
+Install the **ntfy** app (iPhone or Android), tap **+**, and subscribe to the same name you used for `NTFY_TOPIC` (server `ntfy.sh`). Each new booking request then sends a push notification to your phone, with the name, style, date and time, even if the client never taps Send in WhatsApp. Anyone who knows the topic name could read or send messages to it, so keep it private and random.
 
-The four notices from your price list (appointments encouraged, deposit, prices may change, confirm hair availability) show on the home page and the booking page. Edit them under `notices` in `config.js`.
+## Edit your details
+Everything is in `config.js`: business name, logo, WhatsApp number, opening hours, days off, price list (Labour only and Hair inclusive), notices and durations. Edit it on GitHub (pencil icon) and Netlify updates the site in a minute.
 
-## Set it up (10 minutes)
-
-1. Open `config.js` and fill in your business name, address, **WhatsApp number**, opening hours and services. The WhatsApp number needs the country code and digits only, for example `260971234567`.
-2. Put the folder on GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "Hair booking site"
-   git branch -M main
-   git remote add origin https://github.com/YOUR-USERNAME/hair-booking.git
-   git push -u origin main
-   ```
-3. On GitHub open **Settings > Pages**, choose **Deploy from a branch**, `main`, `/ (root)`, and save. Your site will be live at `https://YOUR-USERNAME.github.io/hair-booking/`.
-4. To change prices, hours or days off later, edit `config.js` on GitHub (pencil icon) and commit. The site updates in a minute or two.
-5. Share your link in your WhatsApp status, Instagram bio and on flyers.
-
-Leave `whatsapp` empty to try the site in demo mode.
-
-## Stop double bookings: shared availability (optional, 5 minutes)
-
-Without this step the site can't tell clients which times you've already booked. With it, the moment a request lands in your calendar, that time disappears from the booking page for everyone else. There is still no database or monthly fee: the booked times are kept in a small file called `busy.json` in your GitHub repository.
-
-Only dates, start times and lengths are shared. **Never names, phone numbers or notes.**
-
-1. Your repository must be **public** (GitHub Pages is free for public repositories).
-2. In `config.js` set `github.repo` to your repository, for example `"yourname/hair-booking"`, then commit.
-3. On GitHub create a token for your phone: **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**.
-   - Repository access: **Only select repositories**, and pick this one.
-   - Permissions: **Contents: Read and write**. Nothing else.
-   - Copy the token.
-4. Open your calendar (`#admin`) on your phone, go to **Settings > Shared availability**, paste the token and tap **Connect**.
-
-From then on, every time you add, confirm, cancel, delete or block a time, the file updates by itself. Clients see the change within a minute or two. When a client taps send, the site also checks again and tells them if the time was just taken.
-
-Keep the token private. It's saved only on your phone, and you can delete it any time on GitHub or with **Disconnect**.
-
-## Blocking time off
-In the calendar tap the **+** button, choose **Block time**, and enter a label, date and start and end time. Use it for lunch, appointments, travel and half days. For a whole day off, add the date to `closedDates` in `config.js`.
+- **Style times:** the `mins` values are estimates. Set them to your real timings, since they decide how much of your day each booking blocks.
+- **Logo:** replace `assets/logo.png` (a transparent PNG works best).
+- **Background video:** `assets/bg.mp4` and `assets/bg.jpg` play behind the client pages only. Keep the video under about 2 MB. Set `bgVideo: ""` to switch it off.
+- **Your WhatsApp number:** `whatsapp` in `config.js`, with the country code and digits only.
 
 ## Limits (please read)
+- **Anyone can send a booking request.** To limit spam the server checks every request (valid date and time, plausible length, no overlap with an existing booking), but it can't tell a real client from a fake one. If someone submits fake bookings, delete them in your calendar, and ask me to add a per-phone limit.
+- **WhatsApp still needs the client to tap Send.** A website can't send WhatsApp messages from your number on its own. The ntfy notification and the calendar cover you if they don't. Automatic WhatsApp messages need Meta's WhatsApp Business Cloud API, which can be added later.
+- **Deposits** are only mentioned in the notices. The site doesn't collect them.
+- **Prices and durations** come from `config.js`, and the server trusts what the booking page sends. Don't rely on it for payments.
+- Your calendar login is the `ADMIN_KEY` saved on your phone. If you lose the phone, change `ADMIN_KEY` in Netlify and redeploy.
 
-- **The client has to tap Send in WhatsApp.** A website can't send WhatsApp messages from your number on its own. A request only reaches you once the client taps Send.
-- **A time is held only once the request is in your calendar.** Between a client sending a request and you tapping its link, another client could still pick the same time. The calendar warns you about overlaps, and you can confirm one and move the other.
-- **There's a short delay.** Updates take a minute or two to reach clients after GitHub rebuilds your site.
-- **Your calendar lives on your phone.** Bookings are saved in the browser where you open `#admin`. Use the same phone and browser each time, and make backups from Settings.
-- **Your calendar page is not password protected,** but it only shows bookings saved in the browser it's opened in, so a client opening it sees an empty calendar.
-
-## Upgrade options
-
-If you outgrow this, the next step is a small backend (for example Supabase or Firebase). It would let clients see taken slots in real time, put every booking into your calendar automatically with no tapping, and send you a WhatsApp message through the official WhatsApp Business Cloud API without the client doing anything. That needs a Meta business account and a server function to keep the API token secret.
+## Not using Netlify?
+Set `api: ""` in `config.js`. The site then works the old way: clients' WhatsApp messages carry a link that adds the booking to your calendar when you tap it, and your calendar is saved only on your phone. GitHub Pages works for that mode.
 
 ## Files
-- `index.html` the whole site and calendar
+- `index.html` the site and the calendar
 - `config.js` your settings
-- `busy.json` the booked times shared with clients (updated by the site)
-- `manifest.webmanifest`, `sw.js`, `assets/` let the site be installed on a phone and work offline
+- `netlify/functions/api.mjs` the booking server
+- `netlify.toml`, `package.json` Netlify settings
+- `manifest.webmanifest`, `sw.js`, `assets/` installable app, logo, icons and video

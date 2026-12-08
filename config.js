@@ -22,6 +22,10 @@ window.CONFIG = {
   // The repository must be public. Leave repo "" to switch this off.
   github: { repo: "", branch: "main", file: "busy.json" },
 
+  // Booking server (Netlify Functions). "/api" saves bookings the moment they're made and shows them
+  // in your calendar automatically. Leave "" if you are not hosting on Netlify.
+  api: "/api",
+
   slotMinutes: 30,         // gap between start times offered
   leadHours: 3,            // clients must book at least this many hours ahead
   maxDaysAhead: 30,        // how far ahead clients can book

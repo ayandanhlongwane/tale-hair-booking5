@@ -1,0 +1,9 @@
+{
+  "name": "tales-hair-booking",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  },
+  "engines": { "node": ">=22.12.0" }
+}

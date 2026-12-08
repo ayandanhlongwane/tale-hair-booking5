@@ -97,7 +97,7 @@ html.has-bg body::before{display:block;background:linear-gradient(180deg,rgba(va
 <div class="ov" id="ov"><div class="sheet" id="sh" role="dialog" aria-modal="true"></div></div>
 <script src="config.js"></script>
 <script>
-const C=Object.assign({business:"My Hair Studio",tagline:"Book your hair appointment",logo:"",bgVideo:"",bgPoster:"",whatsapp:"",countryCode:"260",currency:"K",slotMinutes:30,leadHours:3,maxDaysAhead:30,address:"",hours:{},closedDates:[],services:[]},window.CONFIG||{});
+const C=Object.assign({business:"My Hair Studio",tagline:"Book your hair appointment",logo:"",bgVideo:"",bgPoster:"",api:"",whatsapp:"",countryCode:"260",currency:"K",slotMinutes:30,leadHours:3,maxDaysAhead:30,address:"",hours:{},closedDates:[],services:[]},window.CONFIG||{});
 const $=s=>document.querySelector(s);
 const esc=t=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -127,7 +127,34 @@ const base=()=>location.href.split("#")[0];
 let B=[],MY=[],ME={},BUSY=[],SYNC={},syncT;
 const G=()=>C.github&&C.github.repo?{repo:C.github.repo,br:C.github.branch||"main",file:C.github.file||"busy.json"}:null;
 const GH=()=>{try{return localStorage.getItem("hs_gh")||""}catch(e){return""}};
+const KEY=()=>{try{return localStorage.getItem("hs_key")||""}catch(e){return""}};
+let CONN={},PUTS=0;
+const api=(p,o={})=>fetch(C.api+p,{...o,headers:{...(o.headers||{}),...(o.admin?{"x-admin-key":KEY()}:{})},cache:"no-store"});
+const strip=b=>JSON.stringify(b,(k,v)=>k=="_dirty"?undefined:v);
+async function srvPut(b){
+  if(!C.api||!KEY())return;PUTS++;
+  try{const r=await api("/bookings/"+b.id,{method:"PUT",admin:true,headers:{"Content-Type":"application/json"},body:strip(b)});if(!r.ok)throw 0;delete b._dirty}
+  catch(e){b._dirty=1;toast("Saved here, but couldn't reach the server. It will retry.")}
+  PUTS--;
+}
+async function srvDel(id){if(!C.api||!KEY())return;PUTS++;try{await api("/bookings/"+id,{method:"DELETE",admin:true})}catch(e){}PUTS--}
+async function pull(){
+  if(!C.api||!KEY()||PUTS>0)return;
+  try{
+    const r=await api("/bookings",{admin:true});
+    if(r.status==401){CONN={ok:false,msg:"That admin key isn't right."};return}
+    if(r.status==503){CONN={ok:false,msg:"ADMIN_KEY isn't set in Netlify yet."};return}
+    if(!r.ok)throw 0;
+    const list=await r.json(),known=new Set(B.map(b=>b.id)),fresh=list.filter(b=>!known.has(b.id)&&b.st=="pending"),keep=B.filter(b=>b._dirty&&!list.some(x=>x.id==b.id));
+    B=list.concat(keep);keep.forEach(srvPut);save();CONN={ok:true};
+    let seen="";try{seen=localStorage.getItem("hs_seen")}catch(e){}
+    if(fresh.length&&seen)toast(fresh.length==1?"New booking request from "+fresh[0].n:fresh.length+" new booking requests");
+    try{localStorage.setItem("hs_seen","1")}catch(e){}
+    if(S.mode=="admin"&&S.tab!="set"&&!$("#ov").classList.contains("show"))go();
+  }catch(e){CONN={ok:false,msg:"Couldn't reach the server."}}
+}
 async function loadBusy(){
+  if(C.api){try{const r=await api("/busy");if(r.ok){const j=await r.json();if(Array.isArray(j))BUSY=j.filter(x=>x&&x.d&&x.t&&x.dur)}}catch(e){}return}
   const g=G();if(!g)return;let list=null;
   try{const r=await fetch(`https://api.github.com/repos/${g.repo}/contents/${g.file}?ref=${g.br}&t=${Date.now()}`,{headers:{Accept:"application/vnd.github.raw+json"},cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))list=j}}catch(e){}
   if(!list){try{const r=await fetch(g.file+"?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(Array.isArray(j))list=j}}catch(e){}}
@@ -175,8 +202,10 @@ function route(){
   if(h.startsWith("#add=")){S.mode="admin";S.tab="cal";importB(h.slice(5));history.replaceState(null,"",base()+"#admin")}
   else if(h.startsWith("#admin")){if(S.mode!="admin"){S.mode="admin";S.tab="cal"}}
   else if(S.mode=="admin"){S.mode="cust";S.tab="home"}
-  go();if(S.mode=="admin")queueSync();
+  go();if(S.mode=="admin"){queueSync();pull()}
 }
+setInterval(()=>{if(S.mode=="admin"&&!document.hidden)pull()},30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.mode=="admin")pull()});
 addEventListener("hashchange",route);
 function importB(s){
   try{
@@ -184,7 +213,7 @@ function importB(s){
     S.day=o.d;S.month=o.d.slice(0,7);
     if(B.some(b=>b.id==o.id)){toast("That booking is already in your calendar");return}
     const b={id:o.id,n:o.n||"Client",p:o.p||"",sn:o.sn||"Appointment",d:o.d,t:o.t,dur:+o.dur,price:+o.price||0,note:o.note||"",st:"pending"};
-    B.push(b);save();toast(clash(b)?"Added, but it overlaps another booking":"Booking added to your calendar");
+    B.push(b);save();srvPut(b);toast(clash(b)?"Added, but it overlaps another booking":"Booking added to your calendar");
   }catch(e){toast("That booking link couldn't be read")}
 }
 
@@ -253,15 +282,23 @@ async function submit(){
   if(!sv||!S.date||!S.time)return;
   if(!n){er.textContent="Please enter your name.";return}
   if(wa(p).length<9){er.textContent="Enter a valid WhatsApp number.";return}
-  if(G()){await loadBusy();if(!slots(S.date,sv).includes(S.time)){er.textContent="Sorry, that time was just taken. Please choose another.";S.time=null;setTimeout(go,1600);return}}
+  if(C.api||G()){await loadBusy();if(!slots(S.date,sv).includes(S.time)){er.textContent="Sorry, that time was just taken. Please choose another.";S.time=null;setTimeout(go,1600);return}}
   const b={id:uid(),n,p:wa(p),sn:sname(sv),d:S.date,t:S.time,dur:sv.mins,price:sv.price,note:S.f.note.trim()};
+  let booked=false;
+  if(C.api){
+    try{
+      const r=await api("/book",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...b,hp:""})});
+      if(r.status==409){er.textContent="Sorry, that time was just taken. Please choose another.";S.time=null;setTimeout(go,1600);return}
+      booked=r.ok;
+    }catch(e){}
+  }
   ME={n,p};MY.unshift({...b,st:"sent"});save();
   const link=base()+"#add="+enc(b);
-  const msg=`*New booking request*\nName: ${b.n}\nPhone: +${b.p}\nService: ${b.sn} (${dur(b.dur)})\nDate: ${dlong(b.d)}\nTime: ${rng(b)}\nPrice: ${money(b.price)}${b.note?"\nNotes: "+b.note:""}\n\nAdd to your calendar:\n${link}`;
+  const msg=`*New booking request*\nName: ${b.n}\nPhone: +${b.p}\nService: ${b.sn} (${dur(b.dur)})\nDate: ${dlong(b.d)}\nTime: ${rng(b)}\nPrice: ${money(b.price)}${b.note?"\nNotes: "+b.note:""}\n\n${booked?`View it in your calendar:\n${base()}#admin`:`Add to your calendar:\n${link}`}`;
   S.sid=null;S.date=null;S.time=null;S.f.note="";
   if(ready()){
     const u=waLink(C.whatsapp,msg);
-    show(`<h2>One more step</h2><p class="sub">WhatsApp should have opened with your request ready. Tap <b>Send</b> there so ${esc(C.business)} receives it. If it didn't open, use the button below.</p>
+    show(`<h2>${booked?"Request received":"One more step"}</h2><p class="sub">${booked?`Your request is saved with ${esc(C.business)}. WhatsApp should have opened with a message ready. Tap <b>Send</b> there too, so ${esc(C.business)} sees it straight away.`:`WhatsApp should have opened with your request ready. Tap <b>Send</b> there so ${esc(C.business)} receives it.`} If it didn't open, use the button below.</p>
     <div class="list dv" style="margin:14px 0"><div class="r"><span>Service</span><span>${esc(b.sn)}</span></div><div class="r"><span>Date</span><span>${dlab(b.d)}</span></div><div class="r"><span>Time</span><span>${rng(b)}</span></div></div>
     <a class="btn" href="${u}" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn alt" style="width:100%;margin-top:10px" onclick="hide();S.tab='mine';go()">Done</button>`);
     try{window.open(u,"_blank")}catch(e){}
@@ -292,6 +329,7 @@ function calV(){
   const day=B.filter(b=>b.d==S.day&&b.st!="cancelled").sort((a,b)=>a.t.localeCompare(b.t)),mo=B.filter(b=>b.d.startsWith(S.month)&&(b.st=="confirmed"||b.st=="done"));
   const pend=B.filter(b=>b.st=="pending"&&b.d>=today()).length,tod=B.filter(b=>b.d==today()&&live(b)).length;
   return `<div class="top">${C.logo?logo("sm"):`<span>${esc(C.business)}</span>`}<a class="link" href="#">Client site</a></div><h1>Your calendar</h1>
+  ${C.api&&!KEY()?`<div class="note">Connect your calendar so bookings arrive automatically. <button class="link" onclick="goTab('set')">Open Settings</button></div>`:""}
   <div class="pills"><span class="pill">Today: ${tod}</span><span class="pill">To confirm: ${pend}</span><span class="pill">Confirmed this month: ${money(mo.reduce((a,b)=>a+b.price,0))}</span></div>
   <div class="card"><div class="mh"><button class="ib" aria-label="Previous month" onclick="chM(-1)">&lsaquo;</button><b>${new Date(Y,M-1,1).toLocaleDateString("en",{month:"long",year:"numeric"})}</b><button class="ib" aria-label="Next month" onclick="chM(1)">&rsaquo;</button></div>
   <div class="cal">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=>`<span class="h">${x}</span>`).join("")}${cells}</div></div>
@@ -321,8 +359,8 @@ function openB(id){
   <div class="acts" style="margin:0 0 6px"><button class="btn alt" onclick="sendWA('${id}','hi')">Message</button><button class="btn alt" onclick="openForm('${id}')">Reschedule</button></div>
   ${live(b)?`<button class="del" onclick="stat('${id}','cancelled');sendWA('${id}','cx')">Cancel and notify client</button>`:""}<button class="del" style="color:var(--mute)" onclick="delB('${id}')">Delete booking</button>`);
 }
-function stat(id,s){const b=B.find(x=>x.id==id);b.st=s;save();hide();go();toast("Marked "+stl[s].toLowerCase())}
-function delB(id){const i=B.findIndex(b=>b.id==id),x=B.splice(i,1)[0];save();hide();go();toast("Booking deleted",()=>{B.splice(i,0,x);save();go()})}
+function stat(id,s){const b=B.find(x=>x.id==id);b.st=s;save();srvPut(b);hide();go();toast("Marked "+stl[s].toLowerCase())}
+function delB(id){const i=B.findIndex(b=>b.id==id),x=B.splice(i,1)[0];save();srvDel(id);hide();go();toast("Booking deleted",()=>{B.splice(i,0,x);save();srvPut(x);go()})}
 function openForm(id,blk){
   S.eid=id||null;const b0=id&&B.find(x=>x.id==id);if(blk||(b0&&b0.st=="blocked"))return blockForm(id);
   const b=b0,v=b||{n:"",p:"",sn:"",d:S.day>=today()?S.day:today(),t:"10:00",price:"",note:""};
@@ -348,8 +386,8 @@ function saveBlock(){
   const d=$("#bd").value,s=$("#bs").value,e=$("#be").value;
   if(!d||!s||!e||mins(e)<=mins(s)){$("#fe").textContent="Choose a date and an end time after the start time.";return}
   const f={n:$("#bl").value.trim()||"Busy",p:"",sn:"Blocked time",d,t:s,dur:mins(e)-mins(s),price:0,note:"",st:"blocked"};
-  const b=S.eid&&B.find(x=>x.id==S.eid);if(b)Object.assign(b,f);else B.push({id:uid(),...f});
-  S.day=d;S.month=d.slice(0,7);save();hide();go();toast("Time blocked");
+  let b=S.eid&&B.find(x=>x.id==S.eid);if(b)Object.assign(b,f);else{b={id:uid(),...f};B.push(b)}
+  S.day=d;S.month=d.slice(0,7);save();srvPut(b);hide();go();toast("Time blocked");
 }
 function saveForm(){
   const n=$("#fn").value.trim(),sv=C.services[$("#fs").selectedIndex],d=$("#fd").value,t=$("#ft").value;
@@ -357,9 +395,23 @@ function saveForm(){
   const f={n,p:$("#fp").value.trim()?wa($("#fp").value):"",sn:sname(sv),dur:sv.mins,d,t,price:+$("#fr").value||0,note:$("#fo").value.trim()};
   let b=S.eid&&B.find(x=>x.id==S.eid);
   if(b)Object.assign(b,f);else{b={id:uid(),st:"confirmed",...f};B.push(b)}
-  S.day=d;S.month=d.slice(0,7);save();hide();go();
+  S.day=d;S.month=d.slice(0,7);save();srvPut(b);hide();go();
   toast(S.eid?"Saved. Tap the booking, then Message, to tell the client":clash(b)?"Added, but it overlaps another booking":"Booking added");
 }
+function connCard(){
+  if(!C.api)return "";
+  if(!KEY())return `<h3>Calendar sync</h3><p class="sub">Enter your admin key so new bookings appear here automatically. It's the ADMIN_KEY you set in Netlify, and it's saved only on this phone.</p><input id="ak" type="password" placeholder="Admin key" autocomplete="off" aria-label="Admin key"><button class="btn" style="width:100%;margin-top:10px" onclick="setKey()">Connect</button>`;
+  return `<h3>Calendar sync</h3><div class="card"><div class="sub">${CONN.ok?"Connected. New bookings appear here automatically.":esc(CONN.msg||"Connecting...")}</div><div class="acts"><button class="btn alt" onclick="pull().then(go)">Refresh</button><button class="btn alt" onclick="clrKey()">Disconnect</button></div></div>`;
+}
+async function setKey(){
+  const v=$("#ak").value.trim();if(!v)return;
+  try{localStorage.setItem("hs_key",v)}catch(e){}
+  CONN={};toast("Connecting...");
+  try{const r=await api("/bookings",{admin:true});if(r.ok){await Promise.all(B.map(b=>srvPut(b)))}}catch(e){}
+  try{localStorage.removeItem("hs_seen")}catch(e){}
+  await pull();go();toast(CONN.ok?"Connected":CONN.msg||"Couldn't connect");
+}
+function clrKey(){try{localStorage.removeItem("hs_key")}catch(e){}CONN={};go()}
 function shareCard(){
   const g=G();
   if(!g)return `<h3>Shared availability</h3><p class="sub">Off. To hide your booked times from clients, add your GitHub repository to config.js (see the README).</p>`;
@@ -373,10 +425,11 @@ function setV(){
   return `<div class="top"><span>Settings</span><a class="link" href="#">Client site</a></div><h1>Your studio</h1>
   <div class="card"><div class="sub">WhatsApp number for requests</div><div style="font-size:20px;margin-top:6px">${ready()?"+"+wa(C.whatsapp):"Not set"}</div>
   ${ready()?"":`<p class="sub" style="margin-top:8px">Open config.js, set <b>whatsapp</b> to your number with country code, for example 260970000000, and save.</p>`}</div>
+  ${connCard()}
   ${shareCard()}
   <h3>Share your booking link</h3><p class="sub">Send this link to clients or put it in your WhatsApp and Instagram bio.</p><div class="pre" id="bl">${esc(base())}</div>
   <button class="btn alt" style="width:100%" onclick="cp(base(),'Link copied')">Copy link</button>
-  <h3>How bookings reach you</h3><p class="sub">When a client books, WhatsApp opens with their request ready to send to you. When it arrives, tap the calendar link in the message to add it here. Your calendar is stored on this phone. With Shared availability on, only the times (never names) are shared so clients can't pick them.</p>
+  <h3>How bookings reach you</h3><p class="sub">${C.api?"When a client books, the request is saved to your calendar straight away and WhatsApp opens so they can message you too.":"When a client books, WhatsApp opens with their request ready to send to you. When it arrives, tap the calendar link in the message to add it here."} Your calendar is stored on this phone. With Shared availability on, only the times (never names) are shared so clients can't pick them.</p>
   <h3>Services and hours</h3><p class="sub">Edit them in config.js: names, prices, durations, weekly hours and days off.</p>
   <h3>Backup</h3><p class="sub">Copy your calendar before clearing browser data or changing phones.</p>
   <div class="acts" style="margin:12px 0"><button class="btn alt" onclick="backup()">Create backup</button><button class="btn alt" onclick="restore()">Restore</button></div>
